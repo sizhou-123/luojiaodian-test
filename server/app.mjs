@@ -2,20 +2,14 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createMapProxy} from './map-proxy.mjs';
-import {MapService,normalizeTransit} from './amap.mjs';
+import {MapService} from './amap.mjs';
 import {validHostname} from './runtime-config.mjs';
 import {AiService} from './ai.mjs';
-import categoryConfig from './poi-categories.json' with {type:'json'};
+import {routeApi} from './api.mjs';
+import {readJsonBody} from './request-body.mjs';
 
 const files={'/':'index.html','/index.html':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/storage.mjs':'storage.mjs','/config.mjs':'config.mjs','/map.mjs':'map.mjs','/ai-contract.mjs':'ai-contract.mjs','/ai-ui.mjs':'ai-ui.mjs','/demo.mjs':'demo.mjs','/viewing.mjs':'viewing.mjs','/viewing-ui.mjs':'viewing-ui.mjs','/style.css':'style.css'};
-const publicPoi=p=>({poiId:p.id,name:p.name,address:typeof p.address==='string'?p.address:'',district:p.adname??'',lng:Number(p.location?.split(',')[0]),lat:Number(p.location?.split(',')[1])});
-const validLocation=x=>x&&typeof x.poiId==='string'&&x.poiId.length>0&&x.poiId.length<=100&&Number.isFinite(x.lng)&&Number.isFinite(x.lat)&&x.lng>=120&&x.lng<=123&&x.lat>=30&&x.lat<=32;
 function send(res,code,data){res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
-async function parseBody(req){
- let text='';
- for await(const chunk of req){text+=chunk;if(Buffer.byteLength(text)>12000)throw Error('请求过大');}
- const value=JSON.parse(text||'{}');if(!value||Array.isArray(value)||typeof value!=='object')throw Error('请求应为 JSON 对象');return value;
-}
 export function createApp({port=4173,key='',jsKey='',securityCode='',maxCalls=100,origins=[],allowedHosts=[],rateLimit=30,service,proxyFetcher,ai,aiOptions}={}){
  const maps=service??new MapService({key,maxCalls});
  const model=ai??new AiService(aiOptions);
@@ -33,8 +27,9 @@ export function createApp({port=4173,key='',jsKey='',securityCode='',maxCalls=10
   if(origin&&!allowed.has(origin))return send(res,403,{error:'来源未获允许'});
   if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');}
   if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.writeHead(204);return res.end();}
-  const path=new URL(req.url,'http://localhost').pathname;
+   let path='';
   try{
+    path=new URL(req.url,'http://localhost').pathname;
    if(path==='/api/health'&&req.method==='GET')return send(res,200,{mapConfigured:!!key,aiConfigured:model.configured,mapDisplayReady:!!(jsKey&&securityCode)});
    if(path==='/api/map-config'&&req.method==='GET')return send(res,200,{key:jsKey||null});
    if(path.startsWith('/api/map/')||path.startsWith('/api/ai/')||path.startsWith('/_AMapService/')){
@@ -44,28 +39,8 @@ export function createApp({port=4173,key='',jsKey='',securityCode='',maxCalls=10
     if(path.startsWith('/_AMapService/'))return await proxy(req,res);
     if(req.method!=='POST')return send(res,405,{error:'请使用 POST'});
     if(!String(req.headers['content-type']).startsWith('application/json'))return send(res,415,{error:'需要 JSON 请求'});
-    const b=await parseBody(req);
-    if(path==='/api/ai/analyze')return send(res,200,await model.run(b));
-    if(path==='/api/map/search'){
-     if(typeof b.keyword!=='string'||b.keyword.trim().length<2||b.keyword.length>80)return send(res,400,{error:'请输入 2–80 字的地点名称'});
-     const data=await maps.query('/v3/place/text',{keywords:b.keyword.trim(),city:'上海',citylimit:'true',offset:'10',extensions:'base'});
-     return send(res,200,{pois:(data.pois??[]).map(publicPoi).filter(validLocation)});
-    }
-    if(path==='/api/map/route'){
-     if(!validLocation(b.origin)||!validLocation(b.destination))return send(res,400,{error:'请先确认上海的起终点'});
-     const coordinates=l=>`${l.lng.toFixed(6)},${l.lat.toFixed(6)}`;
-     const data=await maps.query('/v3/direction/transit/integrated',{origin:coordinates(b.origin),destination:coordinates(b.destination),city:'上海',cityd:'上海',strategy:'0',extensions:'all'});
-     return send(res,200,normalizeTransit(data));
-    }
-    if(path==='/api/map/amenity'){
-     // Codes verified from the official reference and real responses; configurable for updates.
-     const types=categoryConfig.types;
-     if(!validLocation(b.location)||!Object.hasOwn(types,b.category))return send(res,400,{error:'地点或配套类别无效'});
-     const data=await maps.query('/v3/place/around',{location:`${b.location.lng.toFixed(6)},${b.location.lat.toFixed(6)}`,types:types[b.category],radius:'1000',offset:'25',sortrule:'distance',extensions:'base'});
-     const p=data.pois?.[0],count=Number(data.count);
-     return send(res,200,{status:'ok',filterVersion:3,category:b.category,radiusMeters:1000,count:Number.isFinite(count)&&count>=0?count:null,nearestName:p?.name??null,nearestType:p?.type??null,nearestStraightMeters:p&&p.distance!==''&&p.distance!==null&&Number.isFinite(Number(p.distance))&&Number(p.distance)>=0?Number(p.distance):null,queriedAt:new Date().toISOString()});
-    }
-    return send(res,404,{error:'接口不存在'});
+    const b=await readJsonBody(req),result=await routeApi(path,b,{maps,model});
+    return send(res,result.status,result.data);
    }
    if(!Object.hasOwn(files,path)||req.method!=='GET')return send(res,404,{error:'页面不存在'});
    const file=files[path];res.setHeader('Cache-Control','no-cache');res.setHeader('Content-Type',file.endsWith('.mjs')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8');

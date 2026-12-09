@@ -13,12 +13,12 @@ export function normalizeTransit(data){
  return {status:'ok',durationMinutes:seconds/60,transferCount:rides&&(rides.length>0||pureWalk)&&!rail?Math.max(0,rides.length-1):null,walkMeters:num(t.walking_distance),fareYuan:fare,fareStatus:fare===null?'missing':'complete',mode:pureWalk?'walking':'transit',routeSummary:(segments??[]).flatMap(s=>s.bus?.buslines?.[0]?.name?[s.bus.buslines[0].name]:[]).join(' → ')||'步行或其他公共交通',polyline:polylines,source:'amap_rest',queriedAt:new Date().toISOString(),alternativeCount:data.route.transits.length};
 }
 export class MapService{
- constructor({key,fetcher=fetch,maxCalls=100,interval=400,ttl=300000}){Object.assign(this,{key,fetcher,maxCalls,interval,ttl});this.calls=0;this.cache=new Map();this.queue=Promise.resolve();}
+  constructor({key,fetcher=fetch,maxCalls=100,interval=400,ttl=300000,beforeCall=async()=>{}}){Object.assign(this,{key,fetcher,maxCalls,interval,ttl,beforeCall});this.calls=0;this.cache=new Map();this.queue=Promise.resolve();}
  async query(path,params){
   const token=path+'?'+new URLSearchParams(params),cached=this.cache.get(token);if(cached&&cached.expires>Date.now())return cached.data;
   const task=this.queue.then(async()=>{
    const hit=this.cache.get(token);if(hit&&hit.expires>Date.now())return hit.data;
-   if(!this.key)throw Error('地图服务尚未配置');if(this.blockedReason)throw Error(this.blockedReason);if(this.cooldownUntil>Date.now())throw Error('高德访问过于频繁，请一分钟后再试');if(this.calls>=this.maxCalls)throw Error('本次服务运行的调用预算已用完');this.calls++;
+    if(!this.key)throw Error('地图服务尚未配置');if(this.blockedReason)throw Error(this.blockedReason);if(this.cooldownUntil>Date.now())throw Error('高德访问过于频繁，请一分钟后再试');if(this.calls>=this.maxCalls)throw Error('本次服务运行的调用预算已用完');await this.beforeCall();this.calls++;
    let safeError='高德查询失败或超时，请稍后重试';
    try{const r=await this.fetcher('https://restapi.amap.com'+token+'&key='+encodeURIComponent(this.key),{signal:AbortSignal.timeout(12000),redirect:'error'});if(!r.ok)throw Error();const data=await r.json();if(data.status!=='1'){
      if(data.infocode==='10003'||data.infocode==='10010'){safeError='高德访问额度或 IP 访问已超限，服务已暂停新查询，请检查控制台；已保存数据仍可使用';this.blockedReason=safeError;}
