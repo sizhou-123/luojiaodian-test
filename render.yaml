@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: luojiaodian-test-api
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm test
+    startCommand: node server/index.mjs
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: HOST
+        value: 0.0.0.0
+      - key: ALLOWED_ORIGINS
+        value: https://sizhou-123.github.io
+      - key: MAP_MAX_CALLS
+        value: '100'
+      - key: REQUESTS_PER_MINUTE
+        value: '30'
+      - key: AI_ENABLED
+        value: 'true'
+      - key: AI_MAX_CALLS
+        value: '30'
+      - key: AI_TIMEOUT_MS
+        value: '25000'
+      - key: AMAP_WEB_SERVICE_KEY
+        sync: false
+      - key: AMAP_JS_KEY
+        sync: false
+      - key: AMAP_JS_SECURITY_CODE
+        sync: false
+      - key: AI_BASE_URL
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        sync: false
