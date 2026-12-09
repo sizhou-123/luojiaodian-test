@@ -1,0 +1,9 @@
+{
+  "verifiedOn": "2026-12-09",
+  "reference": "https://lbs.amap.com/api/webservice/download",
+  "types": {
+    "supermarket": "060400",
+    "market": "060703|060704|060705|060706",
+    "convenience_store": "060200"
+  }
+}
