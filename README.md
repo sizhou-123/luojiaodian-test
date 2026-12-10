@@ -5,9 +5,9 @@
 ## 当前手机测试
 
 - [打开 GitHub Pages 测试页](https://sizhou-123.github.io/luojiaodian-test/)，首次打开后点击“一键加载上海演示”。
-- 当前后端由开发者电脑通过 Cloudflare 临时通道提供 HTTPS 访问。开发者电脑、通道与当前网络代理需要保持运行；访客无需安装程序或填写 Key。
+- 后端使用 Cloudflare Workers 免费版独立运行；访客无需安装程序或填写 Key，开发者电脑可以关机。
 - 地图、真实去返程路线、AI 偏好与撤销、看房记录和分段查询已通过公网操作验证；375px 浏览器预览已检查主要流程，手机真机仍待实际体验。
-- 这次是短期少量测试，正式独立云后端尚未启用。临时通道重启后地址会改变，需要更新仓库变量 PUBLIC_API_BASE 并重新运行 Pages 工作流。
+- 云后端：`https://luojiaodian-api.sizhou2006327.workers.dev`。当前用于少量公开测试，免费上限和外部地图、模型额度仍适用；手机真机与完整异常验收另行记录。
 
 ## 使用与数据边界
 
@@ -29,18 +29,20 @@ npm run build
 
 默认只监听电脑本机。凭据不得提交到仓库或注入静态构建。
 
-## 后续可选的独立云后端
+## 当前 Workers 云后端
 
-以下配置用于以后切换到独立云托管；当前临时测试没有使用 Render 实例。
+使用 Cloudflare Workers Free + SQLite Durable Object。持久化计数跨实例和版本保留；只存计数及使用服务端盐值计算的访客代号，不存原始 IP、地点、AI 消息、备注或聊天历史。未开启应用请求原文日志。
 
-1. 在 Render 使用仓库中的 `render.yaml` 创建 **Free** Node Web Service，不切换付费方案。服务端秘密只填入 Render 环境变量，`RENDER_EXTERNAL_HOSTNAME` 由平台提供。
-2. 后端 `ALLOWED_ORIGINS` 设置为实际 GitHub Pages 来源（包含协议和域名，不含仓库路径）；按需在高德控制台设置浏览器域名白名单及服务端来源约束。
-3. 在 GitHub 仓库 Settings → Pages 选择 GitHub Actions；在 Actions Variables 中设置 `PUBLIC_API_BASE` 为后端的实际 HTTPS 地址。这只是公开服务地址，不是密钥。
-4. 运行 Pages 工作流。工作流先执行全部测试，再构建及发布 `dist`；未设置公开后端时拒绝发布。子页面使用 Hash 路由。
-5. 从新的浏览器会话及手机检查地点检索、演示、偏好与看房记录；实际 URL 以部署页面显示为准。
+1. 运行 `npm ci` 安装锁定版本的开发工具；本地 Node 服务本身仍无第三方运行依赖。Windows 维护脚本 `tools/run-wrangler.ps1` 将配置、缓存和日志放在项目 `.runtime` 中，并限定本项目的 E 盘路径。
+2. 使用官方 Wrangler 登录，仅授权账户读取及 Workers 部署所需权限。将高德 Web 服务 Key、JS Key、安全码，以及 `AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`、`RATE_SALT` 保存为 Secrets；盐值至少 32 个随机字符。不要把它们写进 `vars`、源码或 Pages 构建。
+3. `wrangler.jsonc` 中的 `PUBLIC_HOSTS` 填自己的完整云端主机名，`ALLOWED_ORIGINS` 填实际 Pages 来源（协议和域名，不含仓库路径）。保留 SQLite Durable Object 绑定、迁移与 `fetch_redirect_error` 兼容开关；当前日期下漏掉此开关会阻止接口请求。
+4. 本机维护使用 `tools/run-wrangler.ps1 deploy --secrets-file .runtime/worker-secrets.json`，秘密文件只放已忽略的本机目录。云后端变更单独发布；当前没有配置后端自动发布。
+5. GitHub 仓库 Settings → Pages 选择 GitHub Actions；在 Actions Variables 中设置 `PUBLIC_API_BASE` 为后端的实际 HTTPS 地址。这只是公开服务地址，不是密钥。
+6. 运行 Pages 工作流。工作流先执行全部测试，再构建及发布 `dist`；未设置公开后端时拒绝发布。子页面使用 Hash 路由。
+7. 从新浏览器会话及手机检查地点检索、演示、偏好与看房记录；真实调用成功前不要宣布全部验收完成。
 
-限流默认每分钟 30 次；单进程地图调用最多 100 次、AI 最多 30 次，失败不自动盲目重试。它们是临时测试上限，不是持久化月账单限额。服务重启或休眠后内存额度会重置。
+云端测试上限：每个访客每分钟 30 次，全部访客每天合计 2000 次接口请求、100 次地图查询、30 次 AI 调用、300 次地图代理请求。每日按 UTC 零点（北京时间 08:00）重置；实例重建或重新部署不重置计数。服务预算异常时停止新调用，返回明确提示；地图出站请求还会统一间隔预约。
 
-Render 免费服务闲置约 15 分钟会休眠，首次唤醒可能需约一分钟；额度和条款以实际账号及[官方说明](https://render.com/docs/free)为准。免费额度耗尽时暂停测试，不自动升级。自动部署已关闭，后续更新需手动部署后端。
+免费托管与高德、AMD/DeepSeek 的外部额度分别计算。额度耗尽时暂停相关调用，不自动升级付费。`render.yaml` 仅保留为可选配置，当前没有使用 Render；本机 Node 服务的进程内限额与 Workers 的持久化日限额不同。默认云端域名及 Pages 的国内手机可达性需要实际网络验证。
 
 仓库只包含经过发布白名单检查的源码、环境变量空示例、部署配置和必要测试夹具；测试夹具提取自公共站点/商户响应，不含原请求、密钥或私人资料。浏览器静态文件不包含服务端秘密。

@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "luojiaodian-api",
+  "main": "workers/index.mjs",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "fetch_redirect_error"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "PUBLIC_HOSTS": "luojiaodian-api.sizhou2006327.workers.dev",
+    "ALLOWED_ORIGINS": "https://sizhou-123.github.io",
+    "AI_ENABLED": "true",
+    "AI_TIMEOUT_MS": "25000",
+    "REQUESTS_PER_MINUTE": "30",
+    "REQUESTS_PER_DAY": "2000",
+    "MAP_MAX_CALLS": "100",
+    "AI_MAX_CALLS": "30",
+    "MAP_PROXY_MAX_CALLS": "300"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BUDGET",
+        "class_name": "BudgetLedger"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "BudgetLedger"
+      ]
+    }
+  ]
+}

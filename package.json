@@ -1,1 +1,19 @@
-{"name":"luojiaodian","version":"0.1.0","private":true,"type":"module","scripts":{"start":"node --env-file=.env.local server/index.mjs","test":"node --test tests/*.test.mjs","build":"node tools/build.mjs"},"engines":{"node":">=24 <25"}}
+{
+  "name": "luojiaodian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env.local server/index.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build": "node tools/build.mjs",
+    "worker:dev": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wrangler.ps1 dev --local --ip 127.0.0.1 --var \"PUBLIC_HOSTS:localhost,127.0.0.1\"",
+    "worker:deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wrangler.ps1 deploy"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}
